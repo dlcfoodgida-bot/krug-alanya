@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Krug Alanya</title>
+    <link rel="stylesheet" href="maplibre-gl.css" />
+    <style>
+      html, body, #map { height: 100%; margin: 0; background: #E8EFE9; }
+      /* The pin stays in the middle; the person moves the map under it. Its tip marks the place. */
+      #pin { position: absolute; left: 50%; top: 50%; width: 36px; height: 46px; margin: -45px 0 0 -18px; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35)); }
+      .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <svg id="pin" viewBox="0 0 36 46" aria-hidden="true"><path d="M18 1C8.6 1 1 8.5 1 17.8 1 30 18 45 18 45s17-15 17-27.2C35 8.5 27.4 1 18 1Z" fill="#B53A24" stroke="#fff" stroke-width="2" /><circle cx="18" cy="17.5" r="6" fill="#fff" /></svg>
+    <script src="maplibre-gl.js"></script>
+    <script>
+      // Shown inside the app: in a frame on the iPhone page, in a web view on Android.
+      // ?lat&lng&zoom sets the middle; &pick=1 lets the person move the map and reports the middle after every move.
+      const query = new URLSearchParams(location.search);
+      const number = (key, min, max, fallback) => { const value = parseFloat(query.get(key)); return value >= min && value <= max ? value : fallback; };
+      const tell = (message) => {
+        const text = JSON.stringify({ krugMap: true, ...message });
+        if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(text);
+        else if (window.parent !== window) window.parent.postMessage(text, location.origin === 'null' ? '*' : location.origin);
+      };
+      let ready = false;
+      const fail = () => { if (!ready) tell({ type: 'failed' }); };
+      const timeout = setTimeout(fail, 15000);
+      try {
+        const pick = query.get('pick') === '1';
+        const map = new maplibregl.Map({
+          container: 'map',
+          style: 'https://tiles.openfreemap.org/styles/liberty',
+          center: [number('lng', -180, 180, 31.9998), number('lat', -85, 85, 36.5437)],
+          zoom: number('zoom', 3, 19, 13),
+          minZoom: 7, maxZoom: 19, maxPitch: 0,
+          interactive: pick, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+          attributionControl: { compact: false },
+        });
+        if (pick) {
+          map.touchZoomRotate.disableRotation();
+          map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+          map.on('moveend', () => { const { lat, lng } = map.getCenter(); tell({ type: 'moved', latitude: lat, longitude: lng }); });
+        }
+        map.once('load', () => { ready = true; clearTimeout(timeout); tell({ type: 'ready' }); });
+        map.on('error', (event) => { if (!map.isStyleLoaded()) { console.warn(event.error); fail(); } });
+      } catch (error) { console.warn(error); fail(); }
+    </script>
+  </body>
+</html>
